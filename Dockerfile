@@ -12,6 +12,6 @@ COPY --from=build /out/messaging /app/messaging
 COPY web /app/web
 RUN mkdir -p /app/data && chown -R app:app /app
 USER app
-ENV PORT=8080 DATA_FILE=/tmp/messaging.json
+ENV PORT=8080
 EXPOSE 8080
 ENTRYPOINT ["/app/messaging"]
