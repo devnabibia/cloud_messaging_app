@@ -1,85 +1,84 @@
 # Cloud Messaging App
 
-A Firebase Cloud Messaging control centre built with Go. The original FCM Go client library remains available in the repository root; this project adds a REST API and responsive web dashboard.
+A Firebase-free, self-hosted real-time messaging application built with Go. It includes user registration and login, private/group conversations, message history, and live updates over WebSockets.
 
 ## Features
 
-- Firebase Admin SDK using Application Default Credentials or service-account JSON.
-- Register device tokens and update platform/user metadata.
-- Send notifications to one device, all registered devices, or an FCM topic.
-- Multicast requests in batches of up to 500 tokens.
-- Subscribe and unsubscribe tokens to topics.
-- Admin-protected device listing, sending, topic management, and notification history.
-- Health/status endpoints, Docker support, and a Render Blueprint.
-- JSON-file storage for a small single-instance deployment.
+- User registration and login with salted PBKDF2-HMAC-SHA256 password hashes.
+- Signed bearer tokens with seven-day expiry; no third-party identity provider.
+- Private and group conversations with participant membership checks.
+- Persistent message history and real-time WebSocket message delivery.
+- Responsive browser interface for account creation, contacts, conversations, and chat.
+- Health endpoint, Docker image, and Render Blueprint.
+- No Firebase project, service account, or external push provider required.
 
 ## Run locally
 
-Requirements: Go 1.22+ and a Firebase project with Cloud Messaging enabled.
-
-1. Create a Firebase service account in Firebase Console → Project settings → Service accounts.
-2. Set credentials using either `FIREBASE_CREDENTIALS_JSON` (the complete JSON string) or `GOOGLE_APPLICATION_CREDENTIALS` (path to a local JSON file).
-3. Set an admin key and start the API:
+Requirements: Go 1.22+.
 
 ```bash
-export ADMIN_API_KEY="replace-with-a-long-random-secret"
-export GOOGLE_APPLICATION_CREDENTIALS="$PWD/service-account.json"
+cp .env.example .env
+# Set JWT_SECRET to a random value of at least 32 characters.
+export JWT_SECRET="$(openssl rand -hex 32)"
+export DATA_FILE="./data/messaging.json"
 go run ./cmd/server
 ```
 
-Open http://localhost:8080. Never commit a service-account JSON file or real API key.
+Open http://localhost:8080, create an account, then register another account in a second browser/incognito window to test messaging.
 
 ## API
 
-Admin endpoints require `Authorization: Bearer <ADMIN_API_KEY>`. Requests and responses use JSON.
+All endpoints except `/health` and registration/login require `Authorization: Bearer <token>`.
 
-| Method | Path | Auth | Purpose |
-|---|---|---|---|
-| GET | `/health` | No | Liveness check |
-| GET | `/api/status` | No | Service and record counts |
-| POST | `/api/devices` | No | Register/update a device token |
-| GET | `/api/devices` | Yes | List registered devices |
-| POST | `/api/send` | Yes | Send a notification |
-| GET | `/api/history` | Yes | Read notification history |
-| POST | `/api/topics/subscribe` | Yes | Subscribe tokens to a topic |
-| POST | `/api/topics/unsubscribe` | Yes | Unsubscribe tokens from a topic |
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Health check |
+| POST | `/api/auth/register` | Create account |
+| POST | `/api/auth/login` | Sign in |
+| GET | `/api/me` | Current account |
+| GET | `/api/users` | List available contacts |
+| GET/POST | `/api/conversations` | List or create conversations |
+| GET/POST | `/api/conversations/{id}/messages` | Read or send messages |
+| GET | `/ws?conversationId={id}&token={token}` | Real-time conversation stream |
 
-Send to all registered devices:
+Registration body:
 
-```bash
-curl -X POST http://localhost:8080/api/send \
-  -H "Authorization: Bearer $ADMIN_API_KEY" -H "Content-Type: application/json" \
-  -d '{"title":"Hello","body":"A message from Cloud Messaging"}'
+```json
+{"name":"Alex","email":"alex@example.com","password":"at-least-10-characters"}
 ```
 
-For one device, include `"token":"FCM_DEVICE_TOKEN"`. For a topic, include `"topic":"news"`. Optional custom data is a string map in `"data"`.
+Create a group or direct conversation (include the other user's ID):
 
-Register a token:
-
-```bash
-curl -X POST http://localhost:8080/api/devices -H "Content-Type: application/json" \
-  -d '{"token":"FCM_DEVICE_TOKEN","platform":"web","userId":"user-123"}'
+```json
+{"title":"Project team","participantIds":["other-user-id"]}
 ```
 
-Topic management body: `{"topic":"news","tokens":["FCM_TOKEN_1"]}`.
+Send a message:
+
+```json
+{"body":"Hello there"}
+```
 
 ## Deploy on Render
 
-The included `render.yaml` is configured for Render's free web-service plan, so the first deployment can be tested without provisioning a paid persistent disk.
+The included `render.yaml` defines a free Docker web service and generates `JWT_SECRET` automatically.
 
-1. Create/approve the Blueprint from this repository and the `feature/messaging-platform` branch (or merge the branch and point Render at `main`).
-2. In the Render service environment, set `FIREBASE_CREDENTIALS_JSON` to the complete service-account JSON contents. Never put this value in Git.
-3. Render generates `ADMIN_API_KEY`; copy it from the service environment and enter it in the dashboard.
-4. Open the generated Render URL and check `/health`.
+1. Approve the Blueprint for this repository and the `feature/firebase-free-chat` branch.
+2. Wait for the Docker build and deployment to finish.
+3. Open the generated Render URL and create an account.
+4. Test with a second account in another browser.
 
-**Free-plan storage is ephemeral.** Device registrations and notification history can be lost when the service restarts or redeploys. For persistent production storage, upgrade the service and attach a persistent disk mounted at `/app/data`, then set `DATA_FILE=/app/data/messaging.json`.
+No Firebase configuration or third-party messaging account is needed.
 
-The Firebase service account must be permitted to send Firebase Cloud Messaging messages in the target project.
+**Storage note:** the free Render filesystem is ephemeral. Accounts, conversations, and messages may be lost when the service restarts or redeploys. For persistent production use, connect a managed PostgreSQL database or use a paid persistent disk and configure `DATA_FILE` on that disk. This initial implementation is a single-instance JSON-backed MVP; do not run multiple replicas against the same JSON file.
 
-## Production notes
+## Security and operational notes
 
-- Device registration is a client-facing endpoint. Add app-level attestation or another registration policy before exposing it to untrusted clients at scale.
-- The status endpoint checks server readiness; it does not send a test notification.
-- FCM success counts mean accepted by FCM, not proof that a device displayed the notification.
-- The JSON store is intended for a small single-instance deployment. Use PostgreSQL for multi-instance production workloads.
-- The original reusable Go package remains in the repository root under package `fcm`.
+- Passwords are never stored in plaintext.
+- API access is scoped to authenticated users; only conversation participants can read or post messages.
+- WebSocket subscriptions are authenticated and checked against conversation membership.
+- Use HTTPS in production; the browser automatically selects secure WebSockets on HTTPS pages.
+- Configure rate limiting, email verification, password reset, abuse reporting, and durable database backups before broad public launch.
+- WebSockets provide in-app real-time delivery while users are online. Native mobile/browser push notifications while offline require a separate push provider and are not part of this Firebase-free build.
+
+The original Go FCM client library files remain in the repository root for compatibility, but the deployed chat server does not initialize or call Firebase.
