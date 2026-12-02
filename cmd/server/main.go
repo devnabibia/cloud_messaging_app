@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1"
@@ -34,7 +35,7 @@ func (h *hub) broadcast(conversation string, message Message) {
 }
 
 func main() {
-	data,err:=openStore(env("DATA_FILE","data/messaging.json")); if err!=nil { log.Fatalf("open data store: %v",err) }
+	data,err:=openStore(os.Getenv("DATABASE_URL")); if err!=nil { log.Fatalf("open postgres store: %v",err) }; defer data.Close()
 	secret:=os.Getenv("JWT_SECRET"); if len(secret)<32 { log.Fatal("JWT_SECRET must contain at least 32 characters") }
 	s:=&server{store:data,secret:[]byte(secret),hub:newHub()}
 	mux:=http.NewServeMux()
@@ -57,7 +58,7 @@ func randomID() string { b:=make([]byte,16); if _,err:=rand.Read(b); err!=nil { 
 func jsonOut(w http.ResponseWriter,status int,v any) { w.Header().Set("Content-Type","application/json"); w.WriteHeader(status); _=json.NewEncoder(w).Encode(v) }
 func fail(w http.ResponseWriter,status int,msg string) { jsonOut(w,status,map[string]string{"error":msg}) }
 func decode(r *http.Request,v any) error { defer r.Body.Close(); r.Body=http.MaxBytesReader(nil,r.Body,1<<20); return json.NewDecoder(r.Body).Decode(v) }
-func (s *server) health(w http.ResponseWriter,r *http.Request) { jsonOut(w,200,map[string]string{"status":"ok","service":"cloud-messaging-chat"}) }
+func (s *server) health(w http.ResponseWriter,r *http.Request) { ctx,cancel:=context.WithTimeout(r.Context(),2*time.Second); defer cancel(); if err:=s.store.db.PingContext(ctx); err!=nil { fail(w,503,"database unavailable"); return }; jsonOut(w,200,map[string]string{"status":"ok","service":"cloud-messaging-chat","database":"connected"}) }
 
 // PBKDF2-HMAC-SHA256 keeps password verification self-contained without an external identity service.
 func passwordHash(password string) string {
@@ -115,7 +116,7 @@ func (s *server) login(w http.ResponseWriter,r *http.Request) {
 func (s *server) me(w http.ResponseWriter,r *http.Request) { u,ok:=s.userFromRequest(r); if !ok { fail(w,401,"authentication required"); return }; jsonOut(w,200,u) }
 func (s *server) users(w http.ResponseWriter,r *http.Request) {
 	if _,ok:=s.userFromRequest(r); !ok { fail(w,401,"authentication required"); return }
-	s.store.mu.RLock(); out:=make([]User,0,len(s.store.db.Users)); for _,u:=range s.store.db.Users { out=append(out,u) }; s.store.mu.RUnlock()
+	out:=s.store.allUsers()
 	jsonOut(w,200,out)
 }
 func (s *server) conversations(w http.ResponseWriter,r *http.Request) {
