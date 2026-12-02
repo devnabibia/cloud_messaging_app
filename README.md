@@ -1,6 +1,6 @@
 # Cloud Messaging App
 
-A deployable Firebase Cloud Messaging control centre built with Go. The original FCM Go client library remains available in the repository root; this project adds a REST API and responsive web dashboard.
+A Firebase Cloud Messaging control centre built with Go. The original FCM Go client library remains available in the repository root; this project adds a REST API and responsive web dashboard.
 
 ## Features
 
@@ -11,7 +11,7 @@ A deployable Firebase Cloud Messaging control centre built with Go. The original
 - Subscribe and unsubscribe tokens to topics.
 - Admin-protected device listing, sending, topic management, and notification history.
 - Health/status endpoints, Docker support, and a Render Blueprint.
-- JSON-file persistence for small deployments with a mounted disk.
+- JSON-file storage for a small single-instance deployment.
 
 ## Run locally
 
@@ -65,10 +65,14 @@ Topic management body: `{"topic":"news","tokens":["FCM_TOKEN_1"]}`.
 
 ## Deploy on Render
 
-1. Create a new Blueprint on Render from this repository using `render.yaml`.
+The included `render.yaml` is configured for Render's free web-service plan, so the first deployment can be tested without provisioning a paid persistent disk.
+
+1. Create/approve the Blueprint from this repository and the `feature/messaging-platform` branch (or merge the branch and point Render at `main`).
 2. In the Render service environment, set `FIREBASE_CREDENTIALS_JSON` to the complete service-account JSON contents. Never put this value in Git.
 3. Render generates `ADMIN_API_KEY`; copy it from the service environment and enter it in the dashboard.
-4. Keep the persistent disk mounted at `/app/data`. Without a disk, JSON device/history data is ephemeral.
+4. Open the generated Render URL and check `/health`.
+
+**Free-plan storage is ephemeral.** Device registrations and notification history can be lost when the service restarts or redeploys. For persistent production storage, upgrade the service and attach a persistent disk mounted at `/app/data`, then set `DATA_FILE=/app/data/messaging.json`.
 
 The Firebase service account must be permitted to send Firebase Cloud Messaging messages in the target project.
 
