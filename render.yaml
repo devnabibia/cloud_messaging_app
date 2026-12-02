@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: cloud-messaging-app
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: messaging-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: DATA_FILE
+        value: /app/data/messaging.json
+      - key: ADMIN_API_KEY
+        generateValue: true
+      - key: FIREBASE_CREDENTIALS_JSON
+        sync: false
+      - key: CORS_ORIGIN
+        value: "*"
