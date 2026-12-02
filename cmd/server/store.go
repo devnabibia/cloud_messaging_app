@@ -11,8 +11,6 @@ import (
 	"github.com/lib/pq"
 )
 
-const messagingSchema = "cloud_messaging"
-
 type User struct {
 	ID string `json:"id"`
 	Name string `json:"name"`
@@ -116,7 +114,7 @@ func (s *store) conversation(id string) (Conversation,bool) {
 func (s *store) addMessage(m Message) error {
 	tx,err:=s.db.Begin()
 	if err!=nil { return err }
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var member bool
 	err=tx.QueryRow("SELECT EXISTS(SELECT 1 FROM cloud_messaging.conversations WHERE id=$1 AND $2=ANY(participants))",m.ConversationID,m.SenderID).Scan(&member)
 	if err!=nil { return err }
