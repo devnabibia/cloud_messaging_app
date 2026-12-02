@@ -172,10 +172,10 @@ func (s *server) websocket(w http.ResponseWriter,r *http.Request) {
 }
 func readWSFrame(r io.Reader) ([]byte,error) {
 	var h [2]byte; if _,err:=io.ReadFull(r,h[:]); err!=nil { return nil,err }
-	length:=uint64(h[1]&0x7f); if length==126 { var b [2]byte; if _,err:=io.ReadFull(*r,b[:]); err!=nil{return nil,err}; length=uint64(b[0])<<8|uint64(b[1]) } else if length==127 { var b [8]byte; if _,err:=io.ReadFull(*r,b[:]); err!=nil{return nil,err}; for _,v:=range b {length=length<<8|uint64(v)} }
+	length:=uint64(h[1]&0x7f); if length==126 { var b [2]byte; if _,err:=io.ReadFull(r,b[:]); err!=nil{return nil,err}; length=uint64(b[0])<<8|uint64(b[1]) } else if length==127 { var b [8]byte; if _,err:=io.ReadFull(r,b[:]); err!=nil{return nil,err}; for _,v:=range b {length=length<<8|uint64(v)} }
 	if length>1<<20 { return nil,errors.New("websocket frame too large") }
-	var mask [4]byte; masked:=h[1]&0x80!=0; if masked {if _,err:=io.ReadFull(*r,mask[:]);err!=nil{return nil,err}}
-	data:=make([]byte,int(length)); if _,err:=io.ReadFull(*r,data);err!=nil{return nil,err}; if masked {for i:=range data {data[i]^=mask[i%4]}}
+	var mask [4]byte; masked:=h[1]&0x80!=0; if masked {if _,err:=io.ReadFull(r,mask[:]);err!=nil{return nil,err}}
+	data:=make([]byte,int(length)); if _,err:=io.ReadFull(r,data);err!=nil{return nil,err}; if masked {for i:=range data {data[i]^=mask[i%4]}}
 	if h[0]&0x0f==8 {return nil,io.EOF}; return data,nil
 }
 func writeWS(c net.Conn,payload []byte) error {
