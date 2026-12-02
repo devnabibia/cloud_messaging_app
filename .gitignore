@@ -1,26 +1,26 @@
-# Compiled Object files, Static and Dynamic libs (Shared Objects)
+# Compiled Go files
 *.o
 *.a
 *.so
-
-# Folders
-_obj
-_test
-
-# Architecture specific extensions/prefixes
-*.[568vq]
-[568vq].out
-
-*.cgo1.go
-*.cgo2.c
-_cgo_defun.c
-_cgo_gotypes.go
-_cgo_export.*
-
-_testmain.go
-
 *.exe
 *.test
 *.prof
 coverage.out
 .data
+/bin/
+/dist/
+
+# Local secrets and runtime data
+.env
+.env.*
+!.env.example
+service-account*.json
+data/
+*.pem
+*.key
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
