@@ -170,8 +170,8 @@ func (s *server) websocket(w http.ResponseWriter,r *http.Request) {
 	s.hub.add(id,conn); defer func(){s.hub.remove(conn); _=conn.Close()}()
 	for { _,err=readWSFrame(rw.Reader); if err!=nil { return } }
 }
-func readWSFrame(r *io.Reader) ([]byte,error) {
-	var h [2]byte; if _,err:=io.ReadFull(*r,h[:]); err!=nil { return nil,err }
+func readWSFrame(r io.Reader) ([]byte,error) {
+	var h [2]byte; if _,err:=io.ReadFull(r,h[:]); err!=nil { return nil,err }
 	length:=uint64(h[1]&0x7f); if length==126 { var b [2]byte; if _,err:=io.ReadFull(*r,b[:]); err!=nil{return nil,err}; length=uint64(b[0])<<8|uint64(b[1]) } else if length==127 { var b [8]byte; if _,err:=io.ReadFull(*r,b[:]); err!=nil{return nil,err}; for _,v:=range b {length=length<<8|uint64(v)} }
 	if length>1<<20 { return nil,errors.New("websocket frame too large") }
 	var mask [4]byte; masked:=h[1]&0x80!=0; if masked {if _,err:=io.ReadFull(*r,mask[:]);err!=nil{return nil,err}}
