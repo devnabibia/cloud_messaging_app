@@ -1,302 +1,84 @@
-# go-fcm
+# Cloud Messaging App
 
-[![GoDoc](https://pkg.go.dev/badge/github.com/appleboy/go-fcm)](https://pkg.go.dev/github.com/appleboy/go-fcm)
-[![Lint and Testing](https://github.com/appleboy/go-fcm/actions/workflows/testing.yml/badge.svg?branch=master)](https://github.com/appleboy/go-fcm/actions/workflows/testing.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/appleboy/go-fcm)](https://goreportcard.com/report/github.com/appleboy/go-fcmm)
+A Firebase-free, self-hosted real-time messaging application built with Go. It includes user registration and login, private/group conversations, message history, and live updates over WebSockets.
 
-This project was forked from [github.com/edganiukov/fcm](https://github.com/edganiukov/fcm).
+## Features
 
-More information on [Firebase Cloud Messaging](https://firebase.google.com/docs/cloud-messaging/)
+- User registration and login with salted PBKDF2-HMAC-SHA256 password hashes.
+- Signed bearer tokens with seven-day expiry; no third-party identity provider.
+- Private and group conversations with participant membership checks.
+- Persistent message history and real-time WebSocket message delivery.
+- Responsive browser interface for account creation, contacts, conversations, and chat.
+- Health endpoint, Docker image, and Render Blueprint.
+- No Firebase project, service account, or external push provider required.
 
-## Feature
+## Run locally
 
-* [x] Send messages to a single device
-* [x] Send messages to a multiple devices
-* [x] Send messages to a topic
-* [x] Supports condition attribute
-
-## Getting Started
-
-To install fcm, use `go get`:
+Requirements: Go 1.22+.
 
 ```bash
-go get github.com/appleboy/go-fcm
+cp .env.example .env
+# Set JWT_SECRET to a random value of at least 32 characters.
+export JWT_SECRET="$(openssl rand -hex 32)"
+export DATA_FILE="./data/messaging.json"
+go run ./cmd/server
 ```
 
-## Provide credentials using ADC
+Open http://localhost:8080, create an account, then register another account in a second browser/incognito window to test messaging.
 
-Google Application Default Credentials (ADC) for Firebase projects support Google service accounts, which you can use to call Firebase server APIs from your app server or trusted environment. If you're developing code locally or deploying your application on-premises, you can use credentials obtained via this service account to authorize server requests.
+## API
 
-To authenticate a service account and authorize it to access Firebase services, you must generate a private key file in JSON format.
+All endpoints except `/health` and registration/login require `Authorization: Bearer <token>`.
 
-**To generate a private key file for your service account:**
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Health check |
+| POST | `/api/auth/register` | Create account |
+| POST | `/api/auth/login` | Sign in |
+| GET | `/api/me` | Current account |
+| GET | `/api/users` | List available contacts |
+| GET/POST | `/api/conversations` | List or create conversations |
+| GET/POST | `/api/conversations/{id}/messages` | Read or send messages |
+| GET | `/ws?conversationId={id}&token={token}` | Real-time conversation stream |
 
-1. In the Firebase console, open **Settings > [Service Accounts][11]**.
-2. Click **Generate New Private Key**, then confirm by clicking **Generate Key**.
-3. Securely store the JSON file containing the key.
+Registration body:
 
-When authorizing via a service account, you have two choices for providing the credentials to your application. You can either set the **GOOGLE_APPLICATION_CREDENTIALS** environment variable, or you can explicitly pass the path to the service account key in code. The first option is more secure and is strongly recommended.
-
-See the more detail information [here][12].
-
-[11]: https://console.firebase.google.com/project/_/settings/serviceaccounts/adminsdk
-[12]: https://firebase.google.com/docs/cloud-messaging/auth-server#provide-credentials-using-adc
-
-## Usage
-
-Here is a simple example illustrating how to use FCM library:
-
-```go
-package main
-
-import (
-  "context"
-  "fmt"
-  "log"
-
-  "firebase.google.com/go/v4/messaging"
-  fcm "github.com/appleboy/go-fcm"
-)
-
-func main() {
-  ctx := context.Background()
-  client, err := fcm.NewClient(
-    ctx,
-    fcm.WithCredentialsFile("path/to/serviceAccountKey.json"),
-    // initial with service account
-    // fcm.WithServiceAccount("my-client-id@my-project-id.iam.gserviceaccount.com"),
-  )
-  if err != nil {
-    log.Fatal(err)
-  }
-
-  // Send to a single device
-  token := "test"
-  resp, err := client.Send(
-    ctx,
-    &messaging.Message{
-      Token: token,
-      Data: map[string]string{
-        "foo": "bar",
-      },
-    },
-  )
-  if err != nil {
-    log.Fatal(err)
-  }
-
-  fmt.Println("success count:", resp.SuccessCount)
-  fmt.Println("failure count:", resp.FailureCount)
-  fmt.Println("message id:", resp.Responses[0].MessageID)
-  fmt.Println("error msg:", resp.Responses[0].Error)
-
-  // Send to topic
-  resp, err = client.Send(
-    ctx,
-    &messaging.Message{
-      Data: map[string]string{
-        "foo": "bar",
-      },
-      Topic: "highScores",
-    },
-  )
-  if err != nil {
-    log.Fatal(err)
-  }
-
-  // Send with condition
-  // Define a condition which will send to devices which are subscribed
-  // to either the Google stock or the tech industry topics.
-  condition := "'stock-GOOG' in topics || 'industry-tech' in topics"
-
-  // See documentation on defining a message payload.
-  message := &messaging.Message{
-    Data: map[string]string{
-      "score": "850",
-      "time":  "2:45",
-    },
-    Condition: condition,
-  }
-
-  resp, err = client.Send(
-    ctx,
-    message,
-  )
-  if err != nil {
-    log.Fatal(err)
-  }
-
-  // Send multiple messages to device
-  // Create a list containing up to 500 messages.
-  registrationToken := "YOUR_REGISTRATION_TOKEN"
-  messages := []*messaging.Message{
-    {
-      Notification: &messaging.Notification{
-        Title: "Price drop",
-        Body:  "5% off all electronics",
-      },
-      Token: registrationToken,
-    },
-    {
-      Notification: &messaging.Notification{
-        Title: "Price drop",
-        Body:  "2% off all books",
-      },
-      Topic: "readers-club",
-    },
-  }
-  resp, err = client.Send(
-    ctx,
-    messages...,
-  )
-  if err != nil {
-    log.Fatal(err)
-  }
-
-  // Send multicast message
-  // Create a list containing up to 500 registration tokens.
-  // This registration tokens come from the client FCM SDKs.
-  registrationTokens := []string{
-    "YOUR_REGISTRATION_TOKEN_1",
-    // ...
-    "YOUR_REGISTRATION_TOKEN_n",
-  }
-  msg := &messaging.MulticastMessage{
-    Data: map[string]string{
-      "score": "850",
-      "time":  "2:45",
-    },
-    Tokens: registrationTokens,
-  }
-  resp, err = client.SendMulticast(
-    ctx,
-    msg,
-  )
-  if err != nil {
-    log.Fatal(err)
-  }
-
-  fmt.Printf("%d messages were sent successfully\n", resp.SuccessCount)
-  if resp.FailureCount > 0 {
-    var failedTokens []string
-    for idx, resp := range resp.Responses {
-      if !resp.Success {
-        // The order of responses corresponds to the order of the registration tokens.
-        failedTokens = append(failedTokens, registrationTokens[idx])
-      }
-    }
-
-    fmt.Printf("List of tokens that caused failures: %v\n", failedTokens)
-  }
-}
+```json
+{"name":"Alex","email":"alex@example.com","password":"at-least-10-characters"}
 ```
 
-### Custom HTTP Client
+Create a group or direct conversation (include the other user's ID):
 
-You can use a custom HTTP client by passing it to the `NewClient` function:
-
-```go
-func main() {
-  httpTimeout := time.Duration(5) * time.Second
-  tlsTimeout := time.Duration(5) * time.Second
-
-  transport := &http2.Transport{
-    DialTLS: func(network, addr string, cfg *tls.Config) (net.Conn, error) {
-      return tls.DialWithDialer(&net.Dialer{Timeout: tlsTimeout}, network, addr, cfg)
-    },
-  }
-
-  httpClient := &http.Client{
-    Transport: transport,
-    Timeout:   httpTimeout,
-  }
-
-  ctx := context.Background()
-  client, err := fcm.NewClient(
-    ctx,
-    fcm.WithCredentialsFile("path/to/serviceAccountKey.json"),
-    fcm.WithHTTPClient(httpClient),
-  )
-}
+```json
+{"title":"Project team","participantIds":["other-user-id"]}
 ```
 
-### Custom Proxy Server
+Send a message:
 
-You can use a custom proxy server by passing it to the `NewClient` function:
-
-```go
-func main() {
-  ctx := context.Background()
-  client, err := fcm.NewClient(
-    ctx,
-    fcm.WithCredentialsFile("path/to/serviceAccountKey.json"),
-    fcm.WithHTTPProxy("http://localhost:8088"),
-  )
-}
+```json
+{"body":"Hello there"}
 ```
 
-### Mock Client for Testing
+## Deploy on Render
 
-You can use a mock client for Unit Testing by initializing your `NewClient` with the following:
+The included `render.yaml` defines a free Docker web service and generates `JWT_SECRET` automatically.
 
-* `fcm.WithEndpoint` with a local `httptest.NewServer` URL
-* `fcm.WithProjectID` any string
-* `fcm.WithServiceAccount` any string
-* `fcm.WithCustomClientOption` with option `option.WithoutAuthentication()`
+1. Approve the Blueprint for this repository and the `feature/firebase-free-chat` branch.
+2. Wait for the Docker build and deployment to finish.
+3. Open the generated Render URL and create an account.
+4. Test with a second account in another browser.
 
-```go
-package main
+No Firebase configuration or third-party messaging account is needed.
 
-import (
-  "context"
-  "net/http"
-  "net/http/httptest"
-  "testing"
+**Storage note:** the free Render filesystem is ephemeral. Accounts, conversations, and messages may be lost when the service restarts or redeploys. For persistent production use, connect a managed PostgreSQL database or use a paid persistent disk and configure `DATA_FILE` on that disk. This initial implementation is a single-instance JSON-backed MVP; do not run multiple replicas against the same JSON file.
 
-  "firebase.google.com/go/v4/messaging"
-  fcm "github.com/appleboy/go-fcm"
-  "google.golang.org/api/option"
-)
+## Security and operational notes
 
-func TestMockClient(t *testing.T) {
-  server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-    w.WriteHeader(http.StatusOK)
-    w.Header().Set("Content-Type", "application/json")
-    _, _ = w.Write([]byte(`{
-      "name": "q1w2e3r4"
-    }`))
-  }))
-  defer server.Close()
+- Passwords are never stored in plaintext.
+- API access is scoped to authenticated users; only conversation participants can read or post messages.
+- WebSocket subscriptions are authenticated and checked against conversation membership.
+- Use HTTPS in production; the browser automatically selects secure WebSockets on HTTPS pages.
+- Configure rate limiting, email verification, password reset, abuse reporting, and durable database backups before broad public launch.
+- WebSockets provide in-app real-time delivery while users are online. Native mobile/browser push notifications while offline require a separate push provider and are not part of this Firebase-free build.
 
-  client, err := fcm.NewClient(
-    context.Background(),
-    fcm.WithEndpoint(server.URL),
-    fcm.WithProjectID("test"),
-    fcm.WithCustomClientOption(option.WithoutAuthentication()),
-  )
-  if err != nil {
-    t.Fatalf("unexpected error: %v", err)
-  }
-  resp, err := client.Send(
-    context.Background(),
-    &messaging.Message{
-      Token: "test",
-      Data: map[string]string{
-        "foo": "bar",
-      },
-    })
-  if err != nil {
-    t.Fatalf("unexpected error: %v", err)
-  }
-  checkSuccessfulBatchResponseForSendEach(t, resp)
-}
-
-func checkSuccessfulBatchResponseForSendEach(t *testing.T, resp *messaging.BatchResponse) {
-  if resp.SuccessCount != 1 {
-    t.Fatalf("expected 1 successes\ngot: %d sucesses", resp.SuccessCount)
-  }
-  if resp.FailureCount != 0 {
-    t.Fatalf("expected 0 failures\ngot: %d failures", resp.FailureCount)
-  }
-}
-```
+The original Go FCM client library files remain in the repository root for compatibility, but the deployed chat server does not initialize or call Firebase.
