@@ -35,6 +35,14 @@ type Message struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+type SupportRequest struct {
+	ID string
+	UserID string
+	Category string
+	Details string
+	CreatedAt time.Time
+}
+
 type store struct { db *sql.DB }
 
 func openStore(connectionString string) (*store, error) {
@@ -63,6 +71,10 @@ func (s *store) migrate(ctx context.Context) error {
 		"CREATE TABLE IF NOT EXISTS cloud_messaging.messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES cloud_messaging.conversations(id) ON DELETE CASCADE, sender_id TEXT NOT NULL REFERENCES cloud_messaging.users(id), sender_name TEXT NOT NULL, body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL)",
 		"CREATE INDEX IF NOT EXISTS cloud_messaging_conversations_participants_idx ON cloud_messaging.conversations USING GIN(participants)",
 		"CREATE INDEX IF NOT EXISTS cloud_messaging_messages_conversation_created_idx ON cloud_messaging.messages(conversation_id, created_at DESC)",
+		"CREATE TABLE IF NOT EXISTS cloud_messaging.support_requests (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES cloud_messaging.users(id) ON DELETE CASCADE, category TEXT NOT NULL, details TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created_at TIMESTAMPTZ NOT NULL)",
+		"ALTER TABLE cloud_messaging.support_requests ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'open'",
+		"CREATE INDEX IF NOT EXISTS cloud_messaging_support_requests_status_idx ON cloud_messaging.support_requests(status)",
+		"CREATE INDEX IF NOT EXISTS cloud_messaging_support_requests_created_idx ON cloud_messaging.support_requests(created_at DESC)",
 	}
 	for _, q := range statements { if _,err:=s.db.ExecContext(ctx,q); err!=nil { return fmt.Errorf("migrate messaging schema: %w",err) } }
 	return nil
@@ -179,5 +191,13 @@ func (s *store) updatePasswordWithToken(ctx context.Context, hash, passwordHash 
 
 func (s *store) deleteAuthTokens(ctx context.Context, userID, purpose string) error {
 	_, err := s.db.ExecContext(ctx, "DELETE FROM cloud_messaging.auth_tokens WHERE user_id=$1 AND purpose=$2", userID, purpose)
+	return err
+}
+
+func (s *store) createSupportRequest(req SupportRequest) error {
+	_, err := s.db.Exec(
+		"INSERT INTO cloud_messaging.support_requests(id,user_id,category,details,created_at) VALUES($1,$2,$3,$4,$5)",
+		req.ID, req.UserID, req.Category, req.Details, req.CreatedAt,
+	)
 	return err
 }
