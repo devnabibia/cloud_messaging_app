@@ -1,10 +1,10 @@
 # Cloud Messaging App
 
-A Firebase-free, self-hosted real-time messaging application built with Go, PostgreSQL, and WebSockets.
+A Firebase-free real-time messaging application built with Go, PostgreSQL, and WebSockets.
 
 ## Features
 
-- User registration and login with salted PBKDF2-HMAC-SHA256 password hashes.
+- Account registration and login with salted PBKDF2-HMAC-SHA256 password hashes.
 - Signed bearer tokens with seven-day expiry.
 - Private and group conversations with participant membership checks.
 - Persistent user, conversation, and message data in PostgreSQL.
@@ -32,37 +32,37 @@ export PORT=8080
 go run ./cmd/server
 ```
 
-The application creates its isolated `cloud_messaging` schema and required tables on startup. Open http://localhost:8080.
+The application creates its isolated cloud_messaging schema and required tables on startup. Open http://localhost:8080.
 
 To test messaging, register two different accounts using separate browsers or an incognito window, then create a conversation and exchange messages.
 
 ## Deploy on Render
 
-The deployed service is configured to use the `feature/firebase-free-chat` branch and the Dockerfile in the repository.
+The deployed service is configured to use the feature/firebase-free-chat branch and the Dockerfile in the repository.
 
 Required environment variables:
 
-- `DATABASE_URL`: PostgreSQL connection string. Use a managed PostgreSQL instance and keep this value private.
-- `JWT_SECRET`: a randomly generated secret of at least 32 characters.
+- DATABASE_URL: PostgreSQL connection string. Keep this value private.
+- JWT_SECRET: randomly generated secret of at least 32 characters.
 
-The server listens on Render's `PORT` and exposes `/health`. The health endpoint checks the PostgreSQL connection and returns HTTP 503 if the database is unavailable.
+The server listens on Render's PORT and exposes /health. The health endpoint checks the PostgreSQL connection and returns HTTP 503 if the database is unavailable.
 
-The app uses the dedicated PostgreSQL schema `cloud_messaging`; it does not create or modify the default schema used by other applications.
+The app uses the dedicated cloud_messaging PostgreSQL schema; it does not create or modify the default schema used by other applications.
 
 ## API
 
-All endpoints except `/health` and registration/login require `Authorization: Bearer <token>`.
+All endpoints except /health and registration/login require Authorization: Bearer <token>.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Database-backed health check |
-| POST | `/api/auth/register` | Create account |
-| POST | `/api/auth/login` | Sign in |
-| GET | `/api/me` | Current account |
-| GET | `/api/users` | List available contacts |
-| GET/POST | `/api/conversations` | List or create conversations |
-| GET/POST | `/api/conversations/{id}/messages` | Read or send messages |
-| GET | `/ws?conversationId={id}&token={token}` | Real-time conversation stream |
+| GET | /health | Database-backed health check |
+| POST | /api/auth/register | Create account |
+| POST | /api/auth/login | Sign in |
+| GET | /api/me | Current account |
+| GET | /api/users | List available contacts |
+| GET/POST | /api/conversations | List or create conversations |
+| GET/POST | /api/conversations/{id}/messages | Read or send messages |
+| GET | /ws?conversationId={id}&token={token} | Real-time conversation stream |
 
 Registration body:
 
@@ -70,7 +70,7 @@ Registration body:
 {"name":"Alex","email":"alex@example.com","password":"at-least-10-characters"}
 ```
 
-Create a conversation (include the other user's ID):
+Create a conversation:
 
 ```json
 {"title":"Project team","participantIds":["other-user-id"]}
@@ -82,27 +82,42 @@ Send a message:
 {"body":"Hello there"}
 ```
 
-## Launch status
+## Support and public notices
 
-Implemented baseline protections include authenticated API access, conversation membership checks, salted password hashing, per-IP API rate limits, browser security headers, and serialized WebSocket writes. The repository includes automated tests for the rate limiter and security headers.
+- Support, privacy requests, account deletion requests, and abuse reports: **nangendodennis@gmail.com**
+- [Privacy notice draft](web/privacy.html)
+- [Terms of use draft](web/terms.html)
+- [Transactional email setup](docs/EMAIL_SETUP.md)
+- [Operations and backups](docs/OPERATIONS.md)
 
-The following items still need to be completed before treating this as a production service for the general public:
+The privacy notice and terms are drafts and need review before being treated as final legal documents. Automated in-app account deletion and abuse reporting are not yet implemented; requests are handled by email during the beta.
 
-- Configure a transactional email provider and implement verified-email onboarding and password reset. These are not active because no email provider credentials or sending domain are configured.
-- Add account deletion and abuse reporting/moderation workflows.
-- Publish a privacy policy and terms of service with a real support contact.
-- Configure automated database backups and test a restore.
-- Move the database off the temporary free Render plan. The current Render PostgreSQL instance is on the free plan and is scheduled to expire on **1 January 2027**. The app will lose database availability if that database expires or is deleted. A paid database or a migration to another durable PostgreSQL provider is required.
-- Upgrade the web service from Render's free plan if consistent availability and faster wake-up are required. The free service can spin down after inactivity.
-- Add monitoring/alerting and run end-to-end tests with multiple real accounts before broad public promotion.
+## Free-tier operations
 
-The app is currently suitable for a limited public beta while these launch blockers are addressed. Do not promise offline push notifications: WebSockets deliver messages while users are online; offline notifications require a separate push provider.
+- The Render web service remains on the free plan and may spin down after inactivity.
+- The current PostgreSQL database is on the free plan and is scheduled to expire on **1 January 2027**. The app will lose database availability if that database expires or is deleted. Keep this as a temporary beta setup and plan a migration before that date.
+- A weekly GitHub Actions workflow exports only the cloud_messaging schema to a 30-day artifact. It requires a repository Actions secret named DATABASE_URL. Configure it using the instructions in docs/OPERATIONS.md. This is not a permanent backup service.
+- A scheduled GitHub Actions health check requests the deployed /health endpoint every 30 minutes. Failures are visible in the Actions tab; configure GitHub notification preferences to receive workflow failure emails.
+- Resend is the planned transactional email provider. Its free plan currently advertises up to 3,000 transactional emails per month and 100 per day. Verification and password-reset email workflows are not yet implemented, and a verified sending domain plus API key will be required. See docs/EMAIL_SETUP.md.
 
-## Security notes
+## Launch status and security
 
-- Passwords are stored as salted password hashes, not plaintext.
-- API access is authenticated and conversation reads/writes are checked against participant membership.
-- Use HTTPS in production; the browser should use secure WebSockets when served over HTTPS.
-- Never commit database connection strings or JWT secrets.
-- This app is a single-instance MVP. Do not scale to multiple application instances until WebSocket fan-out and deployment behavior are coordinated across instances.
+Implemented baseline protections include authenticated API access, conversation membership checks, salted password hashing, per-IP API rate limits, browser security headers, and serialized WebSocket writes. Automated tests cover the rate limiter and security headers.
 
+Still outstanding before a full public launch:
+
+- Implement and test email verification and password reset.
+- Implement self-service account deletion and in-app abuse reporting/moderation.
+- Review and finalize privacy and terms documents.
+- Configure the backup secret and perform a test restore.
+- Migrate the database to durable storage before the free database expires.
+- Run multi-account end-to-end tests and establish operational incident procedures.
+
+Do not promise offline push notifications: WebSockets deliver messages while users are online; offline notifications require a separate push provider.
+
+Security notes:
+- Passwords are stored as salted hashes, not plaintext.
+- Conversation reads and writes are checked against participant membership.
+- Use HTTPS in production; the browser uses secure WebSockets when served over HTTPS.
+- Never commit database connection strings, JWT secrets, or email API keys.
+- This is a single-instance MVP. Do not scale horizontally until WebSocket fan-out is coordinated across instances.
