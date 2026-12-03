@@ -57,7 +57,7 @@ All endpoints except /health and registration/login require Authorization: Beare
 |---|---|---|
 | GET | /health | Database-backed health check |
 | POST | /api/auth/register | Create account |
-| POST | /api/auth/login | Sign in |
+| POST | /api/auth/login | Sign in |\n| DELETE | /api/account | Delete the signed-in account (password confirmation required) |\n| POST | /api/reports | Submit an authenticated safety report |
 | GET | /api/me | Current account |
 | GET | /api/users | List available contacts |
 | GET/POST | /api/conversations | List or create conversations |
@@ -72,7 +72,7 @@ All endpoints except /health and registration/login require Authorization: Beare
 - [Transactional email setup](docs/EMAIL_SETUP.md)
 - [Operations and backups](docs/OPERATIONS.md)
 
-The privacy notice and terms are drafts and need review before being treated as final legal documents. Automated in-app account deletion and abuse reporting are not yet implemented; requests are handled by email during the beta.
+The privacy notice and terms are drafts and need review before being treated as final legal documents. Self-service account deletion and in-app safety report submission are implemented. Reports are stored for manual review; there is not yet an admin moderation dashboard or automated support-email notification.
 
 ## Free-tier operations
 
