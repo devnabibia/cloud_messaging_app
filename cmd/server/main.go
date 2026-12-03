@@ -112,7 +112,20 @@ func (s *server) login(w http.ResponseWriter,r *http.Request) {
 	if !ok||!verifyPassword(in.Password,u.PasswordHash) { fail(w,401,"email or password is incorrect"); return }
 	jsonOut(w,200,map[string]any{"token":s.token(u.ID),"user":u})
 }
-func (s *server) me(w http.ResponseWriter,r *http.Request) { u,ok:=s.userFromRequest(r); if !ok { fail(w,401,"authentication required"); return }; jsonOut(w,200,u) }
+func (s *server) me(w http.ResponseWriter,r *http.Request) {
+	u,ok:=s.userFromRequest(r); if !ok { fail(w,401,"authentication required"); return }
+	switch r.Method {
+	case "GET": jsonOut(w,200,u)
+	case "DELETE":
+		var in struct { Password string `json:"password"` }
+		if decode(r,&in)!=nil || strings.TrimSpace(in.Password)=="" { fail(w,400,"current password is required"); return }
+		stored,exists:=s.store.user(u.ID)
+		if !exists || !verifyPassword(in.Password,stored.PasswordHash) { fail(w,401,"current password is incorrect"); return }
+		if err:=s.store.deleteUser(u.ID); err!=nil { fail(w,500,"could not delete account; please try again"); return }
+		jsonOut(w,200,map[string]string{"message":"account deleted"})
+	default: fail(w,405,"method not allowed")
+	}
+}
 func (s *server) users(w http.ResponseWriter,r *http.Request) {
 	if _,ok:=s.userFromRequest(r); !ok { fail(w,401,"authentication required"); return }
 	s.store.mu.RLock(); out:=make([]User,0,len(s.store.db.Users)); for _,u:=range s.store.db.Users { out=append(out,u) }; s.store.mu.RUnlock()
