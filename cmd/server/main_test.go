@@ -62,3 +62,26 @@ func TestRateLimitSkipsStaticAssets(t *testing.T) {
 		}
 	}
 }
+
+func TestSupportRequestRequiresAuthentication(t *testing.T) {
+	s := &server{}
+	res := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/support/requests", nil)
+	s.supportRequest(res, req)
+	if res.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated support request, got %d", res.Code)
+	}
+}
+
+func TestSupportRequestRejectsOtherMethods(t *testing.T) {
+	s := &server{}
+	res := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/support/requests", nil)
+	s.supportRequest(res, req)
+	if res.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for GET, got %d", res.Code)
+	}
+	if res.Header().Get("Allow") != http.MethodPost {
+		t.Fatalf("expected Allow: POST, got %q", res.Header().Get("Allow"))
+	}
+}
