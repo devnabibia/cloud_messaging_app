@@ -43,6 +43,8 @@ func main() {
 	mux.HandleFunc("/health",s.health)
 	mux.HandleFunc("/api/auth/register",s.register)
 	mux.HandleFunc("/api/auth/login",s.login)
+    mux.HandleFunc("/api/account",s.account)
+    mux.HandleFunc("/api/reports",s.reports)
 	mux.HandleFunc("/api/me",s.me)
 	mux.HandleFunc("/api/users",s.users)
 	mux.HandleFunc("/api/conversations",s.conversations)
@@ -223,3 +225,56 @@ func securityHeaders(next http.Handler) http.Handler { return http.HandlerFunc(f
 	w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	next.ServeHTTP(w,r)
 }) }
+
+
+// account supports explicit, password-confirmed account deletion.
+func (s *server) account(w http.ResponseWriter, r *http.Request) {
+    if r.Method != http.MethodDelete { fail(w, http.StatusMethodNotAllowed, "method not allowed"); return }
+    u, ok := s.userFromRequest(r)
+    if !ok { fail(w, http.StatusUnauthorized, "authentication required"); return }
+    var in struct { Password string `json:"password"` }
+    if decode(r, &in) != nil || in.Password == "" { fail(w, http.StatusBadRequest, "password confirmation is required"); return }
+    if !verifyPassword(in.Password, u.PasswordHash) { fail(w, http.StatusUnauthorized, "password is incorrect"); return }
+    if err := s.store.deleteAccount(u.ID); err != nil { log.Printf("delete account: %v", err); fail(w, http.StatusInternalServerError, "could not delete account"); return }
+    jsonOut(w, http.StatusOK, map[string]string{"status":"deleted"})
+}
+
+// reports accepts authenticated reports and checks that the target belongs to the app.
+func (s *server) reports(w http.ResponseWriter, r *http.Request) {
+    if r.Method != http.MethodPost { fail(w, http.StatusMethodNotAllowed, "method not allowed"); return }
+    u, ok := s.userFromRequest(r)
+    if !ok { fail(w, http.StatusUnauthorized, "authentication required"); return }
+    var in struct {
+        TargetType string `json:"targetType"`
+        TargetID string `json:"targetId"`
+        Reason string `json:"reason"`
+        Details string `json:"details"`
+    }
+    if decode(r, &in) != nil { fail(w, http.StatusBadRequest, "invalid JSON"); return }
+    in.TargetType = strings.TrimSpace(in.TargetType)
+    in.TargetID = strings.TrimSpace(in.TargetID)
+    in.Reason = strings.TrimSpace(in.Reason)
+    in.Details = strings.TrimSpace(in.Details)
+    validReason := map[string]bool{"spam":true,"harassment":true,"impersonation":true,"inappropriate":true,"other":true}
+    if len(in.TargetID) < 1 || len(in.TargetID) > 128 || len(in.Details) > 2000 || !validReason[in.Reason] {
+        fail(w, http.StatusBadRequest, "provide a valid target, reason, and details under 2000 characters"); return
+    }
+    switch in.TargetType {
+    case "user":
+        var exists bool
+        err := s.store.db.QueryRow("SELECT EXISTS(SELECT 1 FROM cloud_messaging.users WHERE id=$1 AND id<>'deleted')", in.TargetID).Scan(&exists)
+        if err != nil || !exists || in.TargetID == u.ID { fail(w, http.StatusBadRequest, "reported user not found"); return }
+    case "conversation":
+        c, exists := s.store.conversation(in.TargetID)
+        if !exists || !contains(c.Participants, u.ID) { fail(w, http.StatusBadRequest, "conversation not found"); return }
+    case "message":
+        var member bool
+        err := s.store.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM cloud_messaging.messages m JOIN cloud_messaging.conversations c ON c.id=m.conversation_id WHERE m.id=$1 AND $2=ANY(c.participants))`, in.TargetID, u.ID).Scan(&member)
+        if err != nil || !member { fail(w, http.StatusBadRequest, "message not found"); return }
+    default:
+        fail(w, http.StatusBadRequest, "targetType must be user, conversation, or message"); return
+    }
+    report := Report{ID:randomID(), ReporterID:u.ID, TargetType:in.TargetType, TargetID:in.TargetID, Reason:in.Reason, Details:in.Details, Status:"open", CreatedAt:time.Now().UTC()}
+    if err := s.store.createReport(report); err != nil { log.Printf("create report: %v", err); fail(w, http.StatusInternalServerError, "could not submit report"); return }
+    jsonOut(w, http.StatusCreated, map[string]string{"status":"received","message":"Thank you. Your report has been recorded."})
+}
