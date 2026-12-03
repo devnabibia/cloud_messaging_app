@@ -50,7 +50,7 @@ func main() {
 	mux.HandleFunc("/ws",s.websocket)
 	mux.Handle("/",http.FileServer(http.Dir("web")))
 	addr:=":"+env("PORT","8080")
-	srv:=&http.Server{Addr:addr,Handler:securityHeaders(rateLimit(mux)),ReadHeaderTimeout:5*time.Second,ReadTimeout:15*time.Second,WriteTimeout:15*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
+	srv:=&http.Server{Addr:addr,Handler:securityHeaders(rateLimit(mux)),ReadHeaderTimeout:5*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
 	log.Printf("Cloud Messaging chat server listening on %s",addr)
 	log.Fatal(srv.ListenAndServe())
 }
