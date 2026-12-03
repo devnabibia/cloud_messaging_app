@@ -24,14 +24,15 @@ import (
 )
 
 type server struct { store *store; secret []byte; hub *hub }
-type hub struct { mu sync.RWMutex; clients map[string]map[net.Conn]bool }
-func newHub() *hub { return &hub{clients:map[string]map[net.Conn]bool{}} }
-func (h *hub) add(conversation string, c net.Conn) { h.mu.Lock(); defer h.mu.Unlock(); if h.clients[conversation]==nil { h.clients[conversation]=map[net.Conn]bool{} }; h.clients[conversation][c]=true }
-func (h *hub) remove(c net.Conn) { h.mu.Lock(); defer h.mu.Unlock(); for id, clients := range h.clients { delete(clients,c); if len(clients)==0 { delete(h.clients,id) } } }
+type hub struct { mu sync.RWMutex; clients map[string]map[net.Conn]bool; writers map[net.Conn]*sync.Mutex }
+func newHub() *hub { return &hub{clients:map[string]map[net.Conn]bool{},writers:map[net.Conn]*sync.Mutex{}} }
+func (h *hub) add(conversation string, c net.Conn) { h.mu.Lock(); defer h.mu.Unlock(); if h.clients[conversation]==nil { h.clients[conversation]=map[net.Conn]bool{} }; h.clients[conversation][c]=true; h.writers[c]=&sync.Mutex{} }
+func (h *hub) remove(c net.Conn) { h.mu.Lock(); defer h.mu.Unlock(); delete(h.writers,c); for id, clients := range h.clients { delete(clients,c); if len(clients)==0 { delete(h.clients,id) } } }
 func (h *hub) broadcast(conversation string, message Message) {
 	raw,_:=json.Marshal(map[string]any{"type":"message","message":message})
-	h.mu.RLock(); clients:=make([]net.Conn,0,len(h.clients[conversation])); for c:=range h.clients[conversation] { clients=append(clients,c) }; h.mu.RUnlock()
-	for _,c:=range clients { if err:=writeWS(c,raw); err!=nil { _=c.Close(); h.remove(c) } }
+	type recipient struct { conn net.Conn; lock *sync.Mutex }
+	h.mu.RLock(); clients:=make([]recipient,0,len(h.clients[conversation])); for c:=range h.clients[conversation] { clients=append(clients,recipient{conn:c,lock:h.writers[c]}) }; h.mu.RUnlock()
+	for _,client:=range clients { if client.lock==nil { continue }; client.lock.Lock(); err:=writeWS(client.conn,raw); client.lock.Unlock(); if err!=nil { _=client.conn.Close(); h.remove(client.conn) } }
 }
 
 func main() {
