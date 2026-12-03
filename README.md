@@ -72,7 +72,7 @@ All endpoints except /health and registration/login require Authorization: Beare
 - [Transactional email setup](docs/EMAIL_SETUP.md)
 - [Operations and backups](docs/OPERATIONS.md)
 
-The privacy notice and terms are drafts and need review before being treated as final legal documents. Automated in-app account deletion and abuse reporting are not yet implemented; requests are handled by email during the beta.
+The privacy notice and terms are drafts and need review before being treated as final legal documents. The app now accepts authenticated in-app support, abuse, privacy, and account-deletion requests and stores them in the isolated cloud_messaging schema. These are requests for manual handling, not automatic account deletion or a moderation console. Support follow-up is handled through nangendodennis@gmail.com.
 
 ## Free-tier operations
 
@@ -89,7 +89,7 @@ Implemented baseline protections include authenticated API access, conversation 
 Still outstanding before a full public launch:
 
 - Implement and test email verification and password reset.
-- Implement self-service account deletion and in-app abuse reporting/moderation.
+- Add an admin-only moderation and support-request review workflow; account deletion requests still require manual handling.
 - Review and finalize privacy and terms documents.
 - Configure the encrypted backup secrets and perform a test restore.
 - Migrate the database to durable storage before the free database expires.
