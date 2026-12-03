@@ -1,34 +1,47 @@
-# Transactional Email Setup (Free Tier)
+# Transactional email setup
 
-Cloud Messaging has not yet completed email verification or password-reset delivery. The following is the intended free-tier setup; adding these credentials alone does not enable email until the application email workflows are implemented and deployed.
+Cloud Messaging uses Resend for account verification and password reset messages.
 
-## Provider
+## Provider and sender
 
-Use [Resend](https://resend.com/), which currently advertises a free plan with up to 3,000 transactional emails per month and a daily limit of 100. Limits and eligibility can change; check the provider's [current pricing](https://resend.com/pricing).
+- Resend account: **nangendodennis@gmail.com**
+- Verified sending domain: **mail.nabibia.co.ke**
+- Sender: `Cloud Messaging <noreply@mail.nabibia.co.ke>`
+- Support contact: `nangendodennis@gmail.com`
 
-## Account and sending domain
+The Resend API key must remain private. Store it only in the Render service environment and never commit it to GitHub or paste it into chat.
 
-1. Create a Resend account using **nangendodennis@gmail.com**.
-2. Add a sending subdomain you control, preferably mail.nabibia.co.ke if you control the DNS for nabibia.co.ke.
-3. Copy the exact SPF/DKIM DNS records shown by Resend into your DNS provider. Do not guess record names or values.
-4. Wait for Resend to verify the domain.
-5. Create an API key with the minimum permissions required for sending.
-6. Store the key only in Render environment variables. Never commit it to GitHub or send it in chat.
+## Render environment
 
-Suggested sender after domain verification:
+Set these variables on the `cloud-messaging-app-i4z1` web service:
 
-Cloud Messaging <noreply@mail.nabibia.co.ke>
+- `RESEND_API_KEY`: your private Resend API key.
+- `EMAIL_FROM`: `Cloud Messaging <noreply@mail.nabibia.co.ke>`.
+- `APP_BASE_URL`: `https://cloud-messaging-app-i4z1.onrender.com`.
+- `SUPPORT_EMAIL`: `nangendodennis@gmail.com`.
 
-Do not use a Gmail address as the From address for a custom application domain. A verified sending domain is needed for normal production delivery. Before domain verification, Resend's default sender is suitable only for restricted testing.
+Changing environment variables causes Render to restart or redeploy the service. The app reads these settings at runtime.
 
-## Planned environment variables
+## Implemented email flows
 
-- RESEND_API_KEY: secret API key from Resend.
-- EMAIL_FROM: verified sender, for example Cloud Messaging <noreply@mail.nabibia.co.ke>.
-- SUPPORT_EMAIL: nangendodennis@gmail.com.
+- Registration creates an unverified account and sends a verification link.
+- Verification links expire after 24 hours and are single-use.
+- Unverified accounts cannot sign in. The sign-in screen provides a resend-verification action.
+- Password-reset requests return the same response whether or not an account exists.
+- Password-reset links expire after 30 minutes and are single-use. Completing a reset invalidates other outstanding reset tokens for that account.
+- Only SHA-256 hashes of random one-time tokens are stored in PostgreSQL.
+- Tokens are stored in the isolated `cloud_messaging` schema.
 
-These are documented configuration names for the planned integration; the current deployed app does not yet send verification or reset emails.
+Existing accounts are migrated with `email_verified = TRUE` so current users are not locked out. New registrations require verification.
 
-## Required application work
+## Testing after deployment
 
-Before enabling the workflows, implement single-use, expiring verification and password-reset tokens; store only token hashes; avoid account enumeration; rate-limit requests; invalidate reset tokens after use; and send HTTPS links using the public app origin. Never put passwords or raw API keys in email content.
+1. Register using an email inbox you can access.
+2. Confirm the verification email arrives and its link opens the app's verification page.
+3. Sign in after verification.
+4. Use **Forgot password?**, request a reset, and follow the link in the email.
+5. Set a new password and sign in with it.
+
+Check the Render service logs if delivery fails. Do not expose API keys, verification links, or reset links in logs or screenshots.
+
+Resend plan limits and eligibility can change; check [Resend pricing](https://resend.com/pricing). The application does not require a paid Resend plan by design.
