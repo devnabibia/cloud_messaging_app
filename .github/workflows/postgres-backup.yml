@@ -23,7 +23,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
-            echo "Missing repository secret DATABASE_URL. Add it in Settings > Secrets and variables > Actions."
+            echo "Missing repository secret DATABASE_URL."
             exit 1
           fi
           mkdir -p backups
@@ -35,10 +35,26 @@ jobs:
             --file="backups/cloud-messaging-$(date -u +%Y%m%dT%H%M%SZ).dump"
           test -s backups/*.dump
 
-      - name: Upload GitHub Actions artifact
+      - name: Encrypt backup before upload
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          if [ -z "$BACKUP_ENCRYPTION_PASSPHRASE" ]; then
+            echo "Missing repository secret BACKUP_ENCRYPTION_PASSPHRASE."
+            exit 1
+          fi
+          for file in backups/*.dump; do
+            openssl enc -aes-256-cbc -salt -pbkdf2 -iter 250000 \
+              -in "$file" -out "$file.enc" \
+              -pass env:BACKUP_ENCRYPTION_PASSPHRASE
+            rm -f "$file"
+          done
+          test -s backups/*.dump.enc
+
+      - name: Upload encrypted GitHub Actions artifact
         uses: actions/upload-artifact@v4
         with:
-          name: cloud-messaging-postgres-backup-${{ github.run_id }}
-          path: backups/*.dump
+          name: cloud-messaging-encrypted-postgres-backup-${{ github.run_id }}
+          path: backups/*.dump.enc
           if-no-files-found: error
           retention-days: 30
