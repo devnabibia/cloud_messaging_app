@@ -107,3 +107,42 @@ func (s *store) messages(conversationID string, before time.Time) []Message {
 	if len(out)>100 { out=out[len(out)-100:] }
 	return out
 }
+
+ 
+// deleteUser removes the account, its authored messages, and its membership in conversations.
+// Conversations with fewer than two remaining participants are removed entirely.
+func (s *store) deleteUser(userID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u,ok:=s.db.Users[userID]
+	if !ok { return errors.New("user not found") }
+	// Keep a deep copy so a failed disk write cannot leave the in-memory store half-mutated.
+	raw,err:=json.Marshal(s.db)
+	if err!=nil { return err }
+	var previous database
+	if err=json.Unmarshal(raw,&previous); err!=nil { return err }
+
+	delete(s.db.Users,userID)
+	delete(s.db.EmailIndex,u.Email)
+	for id,c:=range s.db.Conversations {
+		participants:=make([]string,0,len(c.Participants))
+		for _,pid:=range c.Participants { if pid!=userID { participants=append(participants,pid) } }
+		if len(participants)<2 {
+			delete(s.db.Conversations,id)
+			delete(s.db.Messages,id)
+			continue
+		}
+		c.Participants=participants
+		s.db.Conversations[id]=c
+	}
+	for id,messages:=range s.db.Messages {
+		kept:=make([]Message,0,len(messages))
+		for _,m:=range messages { if m.SenderID!=userID { kept=append(kept,m) } }
+		s.db.Messages[id]=kept
+	}
+	if err=s.persistLocked(); err!=nil {
+		s.db=previous
+		return err
+	}
+	return nil
+}
