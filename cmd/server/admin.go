@@ -25,8 +25,8 @@ func (s *server) adminSupportRequests(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	adminEmail := strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_EMAIL")))
-	if adminEmail == "" || strings.ToLower(u.Email) != adminEmail {
+	adminUserID := strings.TrimSpace(os.Getenv("ADMIN_USER_ID"))
+	if adminUserID == "" || u.ID != adminUserID {
 		fail(w, http.StatusForbidden, "administrator access is not configured for this account")
 		return
 	}
