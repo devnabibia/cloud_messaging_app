@@ -193,7 +193,8 @@ func rateLimit(next http.Handler) http.Handler {
 	limiter:=&rateLimiter{buckets:make(map[string]rateBucket)}
 	return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
 		path:=r.URL.Path
-		limit,window:=180,time.Minute
+		var limit int
+		var window time.Duration
 		if strings.HasPrefix(path,"/api/auth/") { limit,window=10,5*time.Minute
 		} else if path=="/ws" { limit,window=30,time.Minute
 		} else if strings.HasPrefix(path,"/api/") { limit,window=180,time.Minute
