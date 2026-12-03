@@ -48,6 +48,9 @@ func main() {
 	mux.HandleFunc("/api/auth/password/forgot",s.forgotPassword)
 	mux.HandleFunc("/api/auth/password/reset",s.resetPassword)
 	mux.HandleFunc("/api/me",s.me)
+	mux.HandleFunc("/api/support/requests",s.supportRequest)
+	mux.HandleFunc("/api/admin/support/requests",s.adminSupportRequests)
+	mux.HandleFunc("/api/admin/support/requests/",s.adminSupportRequests)
 	mux.HandleFunc("/api/users",s.users)
 	mux.HandleFunc("/api/conversations",s.conversations)
 	mux.HandleFunc("/api/conversations/",s.conversationRoutes)
@@ -185,6 +188,47 @@ func (s *server) resetPassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) me(w http.ResponseWriter,r *http.Request) { u,ok:=s.userFromRequest(r); if !ok { fail(w,401,"authentication required"); return }; jsonOut(w,200,u) }
+
+func (s *server) supportRequest(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		fail(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	u, ok := s.userFromRequest(r)
+	if !ok {
+		fail(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var in struct {
+		Category string `json:"category"`
+		Details  string `json:"details"`
+	}
+	if err := decode(r, &in); err != nil {
+		fail(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	in.Category = strings.ToLower(strings.TrimSpace(in.Category))
+	in.Details = strings.TrimSpace(in.Details)
+	switch in.Category {
+	case "abuse", "account_deletion", "privacy", "support":
+	default:
+		fail(w, http.StatusBadRequest, "category must be abuse, account_deletion, privacy, or support")
+		return
+	}
+	if len(in.Details) < 10 || len(in.Details) > 3000 {
+		fail(w, http.StatusBadRequest, "details must contain 10 to 3000 characters")
+		return
+	}
+	req := SupportRequest{ID: randomID(), UserID: u.ID, Category: in.Category, Details: in.Details, CreatedAt: time.Now().UTC()}
+	if err := s.store.createSupportRequest(req); err != nil {
+		log.Printf("save support request: %v", err)
+		fail(w, http.StatusInternalServerError, "could not submit request")
+		return
+	}
+	jsonOut(w, http.StatusCreated, map[string]string{"status": "received", "message": "Your request has been recorded. Support will follow up using your account email."})
+}
+
 func (s *server) users(w http.ResponseWriter,r *http.Request) {
 	if _,ok:=s.userFromRequest(r); !ok { fail(w,401,"authentication required"); return }
 	out:=s.store.allUsers()
