@@ -8,7 +8,8 @@ Support, privacy requests, abuse reports, and account deletion requests: **nange
 
 - Render web service is on the free plan and may spin down after inactivity.
 - The current PostgreSQL instance is on the free plan and is scheduled to expire on **1 January 2027**.
-- Do not assume that the database has automated backups. The scheduled GitHub Actions workflow in this repository creates a weekly export of only the cloud_messaging schema when the repository secret DATABASE_URL is configured.
+- The scheduled GitHub Actions workflow exports only the cloud_messaging schema. It requires the repository secrets DATABASE_URL and BACKUP_ENCRYPTION_PASSPHRASE.
+- This repository is public. Backups are encrypted before upload; never upload an unencrypted database dump or put the encryption passphrase in the repository.
 - Workflow artifacts are retained for 30 days. This is a temporary recovery aid, not a substitute for durable off-site backups.
 - The app is a single-instance deployment. Do not scale horizontally until WebSocket fan-out is coordinated.
 
@@ -16,11 +17,12 @@ Support, privacy requests, abuse reports, and account deletion requests: **nange
 
 1. In the GitHub repository, open **Settings → Secrets and variables → Actions**.
 2. Add a repository secret named DATABASE_URL containing the PostgreSQL connection string.
-3. Run **Actions → PostgreSQL schema backup → Run workflow** once and confirm that the run succeeds and contains a downloadable artifact.
-4. Check the weekly scheduled runs.
-5. Periodically download an artifact and rehearse restoring it to a separate test database. Never test a restore against the production database.
+3. Generate a strong random passphrase (at least 32 random characters) and add it as BACKUP_ENCRYPTION_PASSPHRASE. Keep a secure offline copy; without it, backups cannot be decrypted.
+4. Run **Actions → PostgreSQL schema backup → Run workflow** once and confirm that the run succeeds and contains an encrypted .dump.enc artifact.
+5. Check the weekly scheduled runs.
+6. Periodically download an artifact, decrypt it using the passphrase, and rehearse restoring it to a separate test database. Never test a restore against production.
 
-The workflow exports only cloud_messaging, not other schemas in the shared PostgreSQL database.
+The workflow exports only cloud_messaging, not other schemas in the shared PostgreSQL database. The backup is encrypted using OpenSSL AES-256-CBC with PBKDF2 before it is uploaded. Protect the passphrase as carefully as the database password.
 
 ## Health monitoring
 
