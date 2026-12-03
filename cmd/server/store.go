@@ -67,7 +67,9 @@ func (s *store) migrate(ctx context.Context) error {
 		"CREATE TABLE IF NOT EXISTS cloud_messaging.messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES cloud_messaging.conversations(id) ON DELETE CASCADE, sender_id TEXT NOT NULL REFERENCES cloud_messaging.users(id), sender_name TEXT NOT NULL, body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL)",
 		"CREATE INDEX IF NOT EXISTS cloud_messaging_conversations_participants_idx ON cloud_messaging.conversations USING GIN(participants)",
 		"CREATE INDEX IF NOT EXISTS cloud_messaging_messages_conversation_created_idx ON cloud_messaging.messages(conversation_id, created_at DESC)",
-		"CREATE TABLE IF NOT EXISTS cloud_messaging.support_requests (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES cloud_messaging.users(id) ON DELETE CASCADE, category TEXT NOT NULL, details TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL)",
+		"CREATE TABLE IF NOT EXISTS cloud_messaging.support_requests (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES cloud_messaging.users(id) ON DELETE CASCADE, category TEXT NOT NULL, details TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created_at TIMESTAMPTZ NOT NULL)",
+		"ALTER TABLE cloud_messaging.support_requests ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'open'",
+		"CREATE INDEX IF NOT EXISTS cloud_messaging_support_requests_status_idx ON cloud_messaging.support_requests(status)",
 		"CREATE INDEX IF NOT EXISTS cloud_messaging_support_requests_created_idx ON cloud_messaging.support_requests(created_at DESC)",
 	}
 	for _, q := range statements { if _,err:=s.db.ExecContext(ctx,q); err!=nil { return fmt.Errorf("migrate messaging schema: %w",err) } }
