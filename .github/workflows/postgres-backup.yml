@@ -1,0 +1,44 @@
+name: PostgreSQL schema backup
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "15 2 * * 0"
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Export Cloud Messaging schema
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "Missing repository secret DATABASE_URL. Add it in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          mkdir -p backups
+          pg_dump "$DATABASE_URL" \
+            --schema=cloud_messaging \
+            --format=custom \
+            --no-owner \
+            --no-privileges \
+            --file="backups/cloud-messaging-$(date -u +%Y%m%dT%H%M%SZ).dump"
+          test -s backups/*.dump
+
+      - name: Upload GitHub Actions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-messaging-postgres-backup-${{ github.run_id }}
+          path: backups/*.dump
+          if-no-files-found: error
+          retention-days: 30
