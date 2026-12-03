@@ -62,3 +62,23 @@ func TestRateLimitSkipsStaticAssets(t *testing.T) {
 		}
 	}
 }
+
+func TestAccountDeletionRequiresAuthentication(t *testing.T) {
+    s := &server{}
+    req := httptest.NewRequest(http.MethodDelete, "/api/account", nil)
+    res := httptest.NewRecorder()
+    s.account(res, req)
+    if res.Code != http.StatusUnauthorized {
+        t.Fatalf("expected 401 for unauthenticated account deletion, got %d", res.Code)
+    }
+}
+
+func TestSafetyReportsRequireAuthentication(t *testing.T) {
+    s := &server{}
+    req := httptest.NewRequest(http.MethodPost, "/api/reports", nil)
+    res := httptest.NewRecorder()
+    s.reports(res, req)
+    if res.Code != http.StatusUnauthorized {
+        t.Fatalf("expected 401 for unauthenticated report, got %d", res.Code)
+    }
+}
