@@ -1,4 +1,4 @@
-# Cloud Messaging App
+# NexaChat App
 
 A Firebase-free real-time messaging application built with Go, PostgreSQL, and WebSockets.
 
