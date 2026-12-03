@@ -85,3 +85,13 @@ func TestSupportRequestRejectsOtherMethods(t *testing.T) {
 		t.Fatalf("expected Allow: POST, got %q", res.Header().Get("Allow"))
 	}
 }
+
+func TestAdminSupportRequestsRequiresAuthentication(t *testing.T) {
+	s := &server{}
+	res := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/support/requests", nil)
+	s.adminSupportRequests(res, req)
+	if res.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated admin request, got %d", res.Code)
+	}
+}
