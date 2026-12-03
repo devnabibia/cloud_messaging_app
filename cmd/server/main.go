@@ -49,7 +49,7 @@ func main() {
 	mux.HandleFunc("/ws",s.websocket)
 	mux.Handle("/",http.FileServer(http.Dir("web")))
 	addr:=":"+env("PORT","8080")
-	srv:=&http.Server{Addr:addr,Handler:securityHeaders(mux),ReadHeaderTimeout:5*time.Second,IdleTimeout:90*time.Second}
+	srv:=&http.Server{Addr:addr,Handler:securityHeaders(rateLimit(mux)),ReadHeaderTimeout:5*time.Second,ReadTimeout:15*time.Second,WriteTimeout:15*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
 	log.Printf("Cloud Messaging chat server listening on %s",addr)
 	log.Fatal(srv.ListenAndServe())
 }
@@ -117,7 +117,9 @@ func (s *server) me(w http.ResponseWriter,r *http.Request) { u,ok:=s.userFromReq
 func (s *server) users(w http.ResponseWriter,r *http.Request) {
 	if _,ok:=s.userFromRequest(r); !ok { fail(w,401,"authentication required"); return }
 	out:=s.store.allUsers()
-	jsonOut(w,200,out)
+	public:=make([]map[string]string,0,len(out))
+	for _,u:=range out { public=append(public,map[string]string{"id":u.ID,"name":u.Name}) }
+	jsonOut(w,200,public)
 }
 func (s *server) conversations(w http.ResponseWriter,r *http.Request) {
 	u,ok:=s.userFromRequest(r); if !ok { fail(w,401,"authentication required"); return }
@@ -184,7 +186,38 @@ func writeWS(c net.Conn,payload []byte) error {
 	switch {case n<126: header=append(header,byte(n)); case n<=65535: header=append(header,126,byte(n>>8),byte(n)); default: header=append(header,127,0,0,0,0,byte(n>>24),byte(n>>16),byte(n>>8),byte(n))}
 	_ = c.SetWriteDeadline(time.Now().Add(5*time.Second)); if _,err:=c.Write(header);err!=nil{return err}; _,err:=c.Write(payload); return err
 }
+type rateBucket struct { count int; reset time.Time }
+type rateLimiter struct { mu sync.Mutex; buckets map[string]rateBucket }
+func rateLimit(next http.Handler) http.Handler {
+	limiter:=&rateLimiter{buckets:make(map[string]rateBucket)}
+	return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
+		path:=r.URL.Path
+		limit,window:=180,time.Minute
+		if strings.HasPrefix(path,"/api/auth/") { limit,window=10,5*time.Minute
+		} else if path=="/ws" { limit,window=30,time.Minute
+		} else if strings.HasPrefix(path,"/api/") { limit,window=180,time.Minute
+		} else { next.ServeHTTP(w,r); return }
+		ip:=r.RemoteAddr
+		if host,_,err:=net.SplitHostPort(ip); err==nil { ip=host }
+		key:=ip+"|"+path
+		now:=time.Now()
+		limiter.mu.Lock()
+		bucket:=limiter.buckets[key]
+		if now.After(bucket.reset) { bucket=rateBucket{reset:now.Add(window)} }
+		bucket.count++
+		allowed:=bucket.count<=limit
+		limiter.buckets[key]=bucket
+		if len(limiter.buckets)>10000 { for k,v:=range limiter.buckets { if now.After(v.reset) { delete(limiter.buckets,k) } } }
+		limiter.mu.Unlock()
+		if !allowed { w.Header().Set("Retry-After",strconv.Itoa(max(1,int(time.Until(bucket.reset).Seconds())))); fail(w,http.StatusTooManyRequests,"too many requests; try again later"); return }
+		next.ServeHTTP(w,r)
+	})
+}
 func securityHeaders(next http.Handler) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
-	w.Header().Set("X-Content-Type-Options","nosniff"); w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")
-	if r.URL.Path=="/ws" { next.ServeHTTP(w,r); return }; next.ServeHTTP(w,r)
+	w.Header().Set("X-Content-Type-Options","nosniff")
+	w.Header().Set("X-Frame-Options","DENY")
+	w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")
+	w.Header().Set("Permissions-Policy","camera=(), microphone=(), geolocation=()")
+	w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	next.ServeHTTP(w,r)
 }) }
