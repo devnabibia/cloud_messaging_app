@@ -82,19 +82,21 @@ Send a message:
 {"body":"Hello there"}
 ```
 
-## Production readiness
+## Launch status
 
-Before inviting the public, complete and verify:
+Implemented baseline protections include authenticated API access, conversation membership checks, salted password hashing, per-IP API rate limits, browser security headers, and serialized WebSocket writes. The repository includes automated tests for the rate limiter and security headers.
 
-- End-to-end tests for registration, login, direct and group conversations, message history, and WebSocket reconnects.
-- Rate limiting and abuse controls for authentication and messaging endpoints.
-- Email verification, password reset, account deletion, and user reporting/moderation.
-- Automated PostgreSQL backups and a tested restore procedure.
-- Monitoring and alerting for application errors, database health, and service availability.
-- Privacy policy and terms of service.
-- A custom domain and clear support/contact details.
+The following items still need to be completed before treating this as a production service for the general public:
 
-Render's free web-service plan may spin down after inactivity, so the first request after an idle period can be slow. Upgrade the service plan for consistently available production service. WebSockets provide live in-app delivery while users are connected; offline push notifications require a separate push-notification service and are not included.
+- Configure a transactional email provider and implement verified-email onboarding and password reset. These are not active because no email provider credentials or sending domain are configured.
+- Add account deletion and abuse reporting/moderation workflows.
+- Publish a privacy policy and terms of service with a real support contact.
+- Configure automated database backups and test a restore.
+- Move the database off the temporary free Render plan. The current Render PostgreSQL instance is on the free plan and is scheduled to expire on **1 January 2027**. The app will lose database availability if that database expires or is deleted. A paid database or a migration to another durable PostgreSQL provider is required.
+- Upgrade the web service from Render's free plan if consistent availability and faster wake-up are required. The free service can spin down after inactivity.
+- Add monitoring/alerting and run end-to-end tests with multiple real accounts before broad public promotion.
+
+The app is currently suitable for a limited public beta while these launch blockers are addressed. Do not promise offline push notifications: WebSockets deliver messages while users are online; offline notifications require a separate push provider.
 
 ## Security notes
 
