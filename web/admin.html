@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b1220"><title>Support review · Cloud Messaging</title>
+<meta name="theme-color" content="#0b1220"><title>Support review · NexaChat</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#142338;--line:#26384f;--text:#eef4ff;--muted:#91a2b9;--accent:#66e0bd;--danger:#ff8585}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif;padding:24px}
@@ -20,7 +20,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 async function api(path,options={}){const headers={Authorization:'Bearer '+token,...(options.headers||{})};if(options.body)headers['Content-Type']='application/json';const res=await fetch(path,{...options,headers});let data={};try{data=await res.json()}catch{}if(!res.ok)throw new Error(data.error||'Request failed ('+res.status+')');return data}
 async function loadRequests(){
  const status=document.getElementById('status'),host=document.getElementById('requests');
- if(!token){status.innerHTML='<span class="error">Sign in to Cloud Messaging first, then open this page.</span>';host.innerHTML='';return}
+ if(!token){status.innerHTML='<span class="error">Sign in to NexaChat first, then open this page.</span>';host.innerHTML='';return}
  status.textContent='Loading requests…';
  try{
   const rows=await api('/api/admin/support/requests');
