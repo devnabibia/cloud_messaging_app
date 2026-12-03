@@ -59,6 +59,9 @@ func (s *store) migrate(ctx context.Context) error {
 		"CREATE TABLE IF NOT EXISTS cloud_messaging.messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES cloud_messaging.conversations(id) ON DELETE CASCADE, sender_id TEXT NOT NULL REFERENCES cloud_messaging.users(id), sender_name TEXT NOT NULL, body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL)",
 		"CREATE INDEX IF NOT EXISTS cloud_messaging_conversations_participants_idx ON cloud_messaging.conversations USING GIN(participants)",
 		"CREATE INDEX IF NOT EXISTS cloud_messaging_messages_conversation_created_idx ON cloud_messaging.messages(conversation_id, created_at DESC)",
+        "CREATE TABLE IF NOT EXISTS cloud_messaging.reports (id TEXT PRIMARY KEY, reporter_id TEXT REFERENCES cloud_messaging.users(id) ON DELETE SET NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL, reason TEXT NOT NULL, details TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', created_at TIMESTAMPTZ NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS cloud_messaging_reports_status_created_idx ON cloud_messaging.reports(status, created_at DESC)",
+        "INSERT INTO cloud_messaging.users(id,name,email,password_hash,created_at) VALUES('deleted','Deleted account','deleted-account@invalid.local','!disabled!',NOW()) ON CONFLICT (id) DO NOTHING",
 	}
 	for _, q := range statements { if _,err:=s.db.ExecContext(ctx,q); err!=nil { return fmt.Errorf("migrate messaging schema: %w",err) } }
 	return nil
@@ -81,7 +84,7 @@ func (s *store) user(id string) (User,bool) {
 	return scanUser(s.db.QueryRow("SELECT id,name,email,password_hash,created_at FROM cloud_messaging.users WHERE id=$1",id))
 }
 func (s *store) allUsers() []User {
-	rows,err:=s.db.Query("SELECT id,name,email,password_hash,created_at FROM cloud_messaging.users ORDER BY created_at DESC")
+	rows,err:=s.db.Query("SELECT id,name,email,password_hash,created_at FROM cloud_messaging.users WHERE id <> 'deleted' ORDER BY created_at DESC")
 	if err!=nil { log.Printf("list users: %v",err); return []User{} }
 	defer rows.Close()
 	out:=[]User{}
@@ -139,4 +142,36 @@ func (s *store) messages(conversationID string, before time.Time) []Message {
 	for rows.Next() { var m Message; if err:=rows.Scan(&m.ID,&m.ConversationID,&m.SenderID,&m.SenderName,&m.Body,&m.CreatedAt); err!=nil { log.Printf("scan message: %v",err); return []Message{} }; out=append(out,m) }
 	if err:=rows.Err(); err!=nil { log.Printf("iterate messages: %v",err); return []Message{} }
 	return out
+}
+
+
+// Report is a user-submitted safety report. Reports are retained when the reporter deletes their account.
+type Report struct {
+    ID string `json:"id"`
+    ReporterID string `json:"reporterId"`
+    TargetType string `json:"targetType"`
+    TargetID string `json:"targetId"`
+    Reason string `json:"reason"`
+    Details string `json:"details"`
+    Status string `json:"status"`
+    CreatedAt time.Time `json:"createdAt"`
+}
+
+func (s *store) createReport(r Report) error {
+    _, err := s.db.Exec(`INSERT INTO cloud_messaging.reports(id,reporter_id,target_type,target_id,reason,details,status,created_at)
+        VALUES($1,$2,$3,$4,$5,$6,'open',$7)`, r.ID, r.ReporterID, r.TargetType, r.TargetID, r.Reason, r.Details, r.CreatedAt)
+    return err
+}
+
+// deleteAccount anonymizes historical message authors, removes the account from memberships,
+// and deletes the user row. A reserved tombstone user preserves message foreign keys.
+func (s *store) deleteAccount(userID string) error {
+    tx, err := s.db.Begin()
+    if err != nil { return err }
+    defer func(){ _ = tx.Rollback() }()
+    if _, err = tx.Exec(`UPDATE cloud_messaging.messages SET sender_id='deleted', sender_name='Deleted account' WHERE sender_id=$1`, userID); err != nil { return err }
+    if _, err = tx.Exec(`UPDATE cloud_messaging.conversations SET participants=array_remove(participants,$1), updated_at=NOW() WHERE $1=ANY(participants)`, userID); err != nil { return err }
+    if _, err = tx.Exec(`DELETE FROM cloud_messaging.conversations WHERE cardinality(participants)<2`); err != nil { return err }
+    if _, err = tx.Exec(`DELETE FROM cloud_messaging.users WHERE id=$1`, userID); err != nil { return err }
+    return tx.Commit()
 }
