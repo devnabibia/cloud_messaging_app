@@ -45,6 +45,8 @@ func main() {
 	mux.HandleFunc("/api/auth/login",s.login)
 	mux.HandleFunc("/api/me",s.me)
 	mux.HandleFunc("/api/support/requests",s.supportRequest)
+	mux.HandleFunc("/api/admin/support/requests",s.adminSupportRequests)
+	mux.HandleFunc("/api/admin/support/requests/",s.adminSupportRequests)
 	mux.HandleFunc("/api/users",s.users)
 	mux.HandleFunc("/api/conversations",s.conversations)
 	mux.HandleFunc("/api/conversations/",s.conversationRoutes)
