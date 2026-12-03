@@ -43,6 +43,10 @@ func main() {
 	mux.HandleFunc("/health",s.health)
 	mux.HandleFunc("/api/auth/register",s.register)
 	mux.HandleFunc("/api/auth/login",s.login)
+	mux.HandleFunc("/api/auth/verification/resend",s.resendVerification)
+	mux.HandleFunc("/api/auth/verification/confirm",s.confirmVerification)
+	mux.HandleFunc("/api/auth/password/forgot",s.forgotPassword)
+	mux.HandleFunc("/api/auth/password/reset",s.resetPassword)
 	mux.HandleFunc("/api/me",s.me)
 	mux.HandleFunc("/api/support/requests",s.supportRequest)
 	mux.HandleFunc("/api/admin/support/requests",s.adminSupportRequests)
@@ -107,7 +111,14 @@ func (s *server) register(w http.ResponseWriter,r *http.Request) {
 	if len(in.Name)<2||len(in.Name)>80||!strings.Contains(in.Email,"@")||len(in.Email)>254||len(in.Password)<10||len(in.Password)>200 { fail(w,400,"provide a name, valid email, and password of at least 10 characters"); return }
 	u:=User{ID:randomID(),Name:in.Name,Email:in.Email,PasswordHash:passwordHash(in.Password),CreatedAt:time.Now().UTC()}
 	if err:=s.store.createUser(u); err!=nil { fail(w,409,err.Error()); return }
-	jsonOut(w,201,map[string]any{"token":s.token(u.ID),"user":u})
+	ctx,cancel:=context.WithTimeout(r.Context(),12*time.Second)
+	defer cancel()
+	if err:=s.issueAuthEmail(ctx,u,"verify"); err!=nil {
+		log.Printf("send verification email: %v",err)
+		fail(w,http.StatusServiceUnavailable,"Your account was created, but the verification email could not be sent. Use Resend verification on the sign-in page.")
+		return
+	}
+	jsonOut(w,http.StatusCreated,map[string]any{"verificationRequired":true,"message":"Account created. Check your email for a verification link."})
 }
 func (s *server) login(w http.ResponseWriter,r *http.Request) {
 	if r.Method!="POST" { fail(w,405,"method not allowed"); return }
@@ -115,9 +126,69 @@ func (s *server) login(w http.ResponseWriter,r *http.Request) {
 	if decode(r,&in)!=nil { fail(w,400,"invalid JSON"); return }
 	u,ok:=s.store.userByEmail(strings.ToLower(strings.TrimSpace(in.Email)))
 	if !ok||!verifyPassword(in.Password,u.PasswordHash) { fail(w,401,"email or password is incorrect"); return }
+	if !u.EmailVerified { fail(w,http.StatusForbidden,"Please verify your email before signing in. Use Resend verification if you cannot find the email."); return }
 	jsonOut(w,200,map[string]any{"token":s.token(u.ID),"user":u})
 }
+
+func tokenDigest(raw string) (string, bool) {
+	if len(raw) != 64 { return "", false }
+	decoded, err := hex.DecodeString(raw)
+	if err != nil || len(decoded) != 32 { return "", false }
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:]), true
+}
+
+func (s *server) resendVerification(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost { fail(w,405,"method not allowed"); return }
+	var in struct { Email string `json:"email"` }
+	if decode(r,&in) != nil { fail(w,400,"invalid JSON"); return }
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	u, ok := s.store.userByEmail(email)
+	// Return the same response whether or not the address belongs to an account.
+	if ok && !u.EmailVerified {
+		_ = s.store.deleteAuthTokens(r.Context(),u.ID,"verify")
+		ctx,cancel := context.WithTimeout(r.Context(),12*time.Second); defer cancel()
+		if err := s.issueAuthEmail(ctx,u,"verify"); err != nil { log.Printf("resend verification email: %v",err) }
+	}
+	jsonOut(w,200,map[string]string{"message":"If an unverified account exists for that address, a verification email has been sent."})
+}
+
+func (s *server) confirmVerification(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost { fail(w,405,"method not allowed"); return }
+	var in struct { Token string `json:"token"` }
+	if decode(r,&in) != nil { fail(w,400,"invalid JSON"); return }
+	hash,ok := tokenDigest(strings.TrimSpace(in.Token)); if !ok { fail(w,400,"verification link is invalid or expired"); return }
+	userID,err := s.store.consumeAuthToken(r.Context(),hash,"verify")
+	if err != nil { fail(w,400,"verification link is invalid or expired"); return }
+	if err := s.store.markEmailVerified(r.Context(),userID); err != nil { fail(w,500,"could not verify email"); return }
+	jsonOut(w,200,map[string]string{"message":"Your email is verified. You can now sign in."})
+}
+
+func (s *server) forgotPassword(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost { fail(w,405,"method not allowed"); return }
+	var in struct { Email string `json:"email"` }
+	if decode(r,&in) != nil { fail(w,400,"invalid JSON"); return }
+	u,ok := s.store.userByEmail(strings.ToLower(strings.TrimSpace(in.Email)))
+	if ok {
+		_ = s.store.deleteAuthTokens(r.Context(),u.ID,"reset")
+		ctx,cancel := context.WithTimeout(r.Context(),12*time.Second); defer cancel()
+		if err := s.issueAuthEmail(ctx,u,"reset"); err != nil { log.Printf("send password reset email: %v",err) }
+	}
+	jsonOut(w,200,map[string]string{"message":"If an account exists for that address, password reset instructions have been sent."})
+}
+
+func (s *server) resetPassword(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost { fail(w,405,"method not allowed"); return }
+	var in struct { Token string `json:"token"`; Password string `json:"password"` }
+	if decode(r,&in) != nil { fail(w,400,"invalid JSON"); return }
+	if len(in.Password)<10 || len(in.Password)>200 { fail(w,400,"password must contain 10 to 200 characters"); return }
+	hash,ok := tokenDigest(strings.TrimSpace(in.Token)); if !ok { fail(w,400,"reset link is invalid or expired"); return }
+	if err := s.store.updatePasswordWithToken(r.Context(),hash,passwordHash(in.Password)); err != nil { fail(w,400,"reset link is invalid or expired"); return }
+	jsonOut(w,200,map[string]string{"message":"Password updated. You can now sign in."})
+}
+
 func (s *server) me(w http.ResponseWriter,r *http.Request) { u,ok:=s.userFromRequest(r); if !ok { fail(w,401,"authentication required"); return }; jsonOut(w,200,u) }
+
 func (s *server) supportRequest(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -131,7 +202,7 @@ func (s *server) supportRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Category string `json:"category"`
-		Details string `json:"details"`
+		Details  string `json:"details"`
 	}
 	if err := decode(r, &in); err != nil {
 		fail(w, http.StatusBadRequest, "invalid JSON")
