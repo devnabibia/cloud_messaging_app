@@ -64,24 +64,6 @@ All endpoints except /health and registration/login require Authorization: Beare
 | GET/POST | /api/conversations/{id}/messages | Read or send messages |
 | GET | /ws?conversationId={id}&token={token} | Real-time conversation stream |
 
-Registration body:
-
-```json
-{"name":"Alex","email":"alex@example.com","password":"at-least-10-characters"}
-```
-
-Create a conversation:
-
-```json
-{"title":"Project team","participantIds":["other-user-id"]}
-```
-
-Send a message:
-
-```json
-{"body":"Hello there"}
-```
-
 ## Support and public notices
 
 - Support, privacy requests, account deletion requests, and abuse reports: **nangendodennis@gmail.com**
@@ -96,7 +78,7 @@ The privacy notice and terms are drafts and need review before being treated as 
 
 - The Render web service remains on the free plan and may spin down after inactivity.
 - The current PostgreSQL database is on the free plan and is scheduled to expire on **1 January 2027**. The app will lose database availability if that database expires or is deleted. Keep this as a temporary beta setup and plan a migration before that date.
-- A weekly GitHub Actions workflow exports only the cloud_messaging schema to a 30-day artifact. It requires a repository Actions secret named DATABASE_URL. Configure it using the instructions in docs/OPERATIONS.md. This is not a permanent backup service.
+- A weekly GitHub Actions workflow exports only the cloud_messaging schema and encrypts it before upload. It requires repository Actions secrets DATABASE_URL and BACKUP_ENCRYPTION_PASSPHRASE. Artifacts are retained for 30 days; this is not a permanent backup service.
 - A scheduled GitHub Actions health check requests the deployed /health endpoint every 30 minutes. Failures are visible in the Actions tab; configure GitHub notification preferences to receive workflow failure emails.
 - Resend is the planned transactional email provider. Its free plan currently advertises up to 3,000 transactional emails per month and 100 per day. Verification and password-reset email workflows are not yet implemented, and a verified sending domain plus API key will be required. See docs/EMAIL_SETUP.md.
 
@@ -109,7 +91,7 @@ Still outstanding before a full public launch:
 - Implement and test email verification and password reset.
 - Implement self-service account deletion and in-app abuse reporting/moderation.
 - Review and finalize privacy and terms documents.
-- Configure the backup secret and perform a test restore.
+- Configure the encrypted backup secrets and perform a test restore.
 - Migrate the database to durable storage before the free database expires.
 - Run multi-account end-to-end tests and establish operational incident procedures.
 
