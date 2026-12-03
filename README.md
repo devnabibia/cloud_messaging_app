@@ -5,6 +5,7 @@ A Firebase-free real-time messaging application built with Go, PostgreSQL, and W
 ## Features
 
 - Account registration and login with salted PBKDF2-HMAC-SHA256 password hashes.
+- Resend email verification and password reset with expiring, single-use tokens.
 - Signed bearer tokens with seven-day expiry.
 - Private and group conversations with participant membership checks.
 - Persistent user, conversation, and message data in PostgreSQL.
@@ -57,7 +58,11 @@ All endpoints except /health and registration/login require Authorization: Beare
 |---|---|---|
 | GET | /health | Database-backed health check |
 | POST | /api/auth/register | Create account |
-| POST | /api/auth/login | Sign in |
+| POST | /api/auth/login | Sign in (verified email required for new accounts) |
+| POST | /api/auth/verification/resend | Resend verification email |
+| POST | /api/auth/verification/confirm | Verify email using one-time token |
+| POST | /api/auth/password/forgot | Request password reset email |
+| POST | /api/auth/password/reset | Set a new password using one-time token |
 | GET | /api/me | Current account |
 | GET | /api/users | List available contacts |
 | GET/POST | /api/conversations | List or create conversations |
@@ -80,7 +85,7 @@ The privacy notice and terms are drafts and need review before being treated as 
 - The current PostgreSQL database is on the free plan and is scheduled to expire on **1 January 2027**. The app will lose database availability if that database expires or is deleted. Keep this as a temporary beta setup and plan a migration before that date.
 - A weekly GitHub Actions workflow exports only the cloud_messaging schema and encrypts it before upload. It requires repository Actions secrets DATABASE_URL and BACKUP_ENCRYPTION_PASSPHRASE. Artifacts are retained for 30 days; this is not a permanent backup service.
 - A scheduled GitHub Actions health check requests the deployed /health endpoint every 30 minutes. Failures are visible in the Actions tab; configure GitHub notification preferences to receive workflow failure emails.
-- Resend is the planned transactional email provider. Its free plan currently advertises up to 3,000 transactional emails per month and 100 per day. Verification and password-reset email workflows are not yet implemented, and a verified sending domain plus API key will be required. See docs/EMAIL_SETUP.md.
+- Resend sends verification and password-reset emails. Configure `RESEND_API_KEY`, `EMAIL_FROM`, and `APP_BASE_URL` in Render. See docs/EMAIL_SETUP.md.
 
 ## Launch status and security
 
@@ -88,7 +93,7 @@ Implemented baseline protections include authenticated API access, conversation 
 
 Still outstanding before a full public launch:
 
-- Implement and test email verification and password reset.
+- Complete end-to-end verification and password-reset delivery tests after deployment.
 - Implement self-service account deletion and in-app abuse reporting/moderation.
 - Review and finalize privacy and terms documents.
 - Configure the encrypted backup secrets and perform a test restore.
