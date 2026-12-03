@@ -1,7 +1,5 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1220"><title>Support review · Cloud Messaging</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#142338;--line:#26384f;--text:#eef4ff;--muted:#91a2b9;--accent:#66e0bd;--danger:#ff8585}
@@ -12,13 +10,10 @@ button{background:var(--accent);color:#06251d;font-weight:700}button.secondary,s
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:16px}
 .item{border-top:1px solid var(--line);padding:16px 0}.item:first-child{border-top:0}.meta{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px}
 .details{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.error{color:var(--danger)}.empty{color:var(--muted);padding:20px 0}
-@media(max-width:600px){body{padding:14px}}
-</style></head>
-<body><main>
+.error{color:var(--danger)}.empty{color:var(--muted);padding:20px 0}@media(max-width:600px){body{padding:14px}}
+</style></head><body><main>
 <div class="top"><div><h1>Support request review</h1><p>Administrator-only queue for support, abuse, privacy and account deletion requests.</p></div><div class="controls"><button class="secondary" onclick="loadRequests()">Refresh</button><button class="secondary" onclick="location.href='/'">Back to chat</button></div></div>
-<section class="card"><div id="status" class="meta">Checking administrator access…</div><div id="requests"></div></section>
-</main>
+<section class="card"><div id="status" class="meta">Checking administrator access…</div><div id="requests"></div></section></main>
 <script>
 const token=localStorage.getItem('chatToken')||'';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -33,10 +28,6 @@ async function loadRequests(){
   host.innerHTML=rows.length?rows.map(item=>'<article class="item"><div class="meta"><strong>'+esc(item.category.replace('_',' '))+'</strong><span>'+esc(item.userName)+' · '+esc(item.userEmail)+'</span><span>'+new Date(item.createdAt).toLocaleString()+'</span><span>#'+esc(item.id.slice(0,8))+'</span></div><div class="details">'+esc(item.details)+'</div><div class="controls"><label for="state-'+esc(item.id)+'">Status</label><select id="state-'+esc(item.id)+'"><option value="open" '+(item.status==='open'?'selected':'')+'>Open</option><option value="in_progress" '+(item.status==='in_progress'?'selected':'')+'>In progress</option><option value="resolved" '+(item.status==='resolved'?'selected':'')+'>Resolved</option><option value="rejected" '+(item.status==='rejected'?'selected':'')+'>Rejected</option></select><button onclick="updateStatus(\''+esc(item.id)+'\')">Save status</button></div></article>').join(''):'<div class="empty">No support requests have been submitted.</div>';
  }catch(err){status.innerHTML='<span class="error">'+esc(err.message)+'</span>';host.innerHTML=''}
 }
-async function updateStatus(id){
- const value=document.getElementById('state-'+id).value;
- try{await api('/api/admin/support/requests/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({status:value})});await loadRequests()}
- catch(err){alert(err.message)}
-}
+async function updateStatus(id){const value=document.getElementById('state-'+id).value;try{await api('/api/admin/support/requests/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({status:value})});await loadRequests()}catch(err){alert(err.message)}}
 loadRequests();
 </script></body></html>
